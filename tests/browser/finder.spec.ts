@@ -10,6 +10,11 @@ test.use({ colorScheme: 'light', contextOptions: { reducedMotion: 'reduce' } });
 
 async function answer(page: Page, question: string, values: string[]) {
   await expect(page.locator('#guide-form')).toHaveAttribute('data-question', question);
+  await expect(page.locator('details:not(.help)')).toHaveCount(0);
+  if (await page.locator('.help').count()) {
+    await expect(page.locator('.help summary')).toBeVisible();
+    await expect(page.locator('.help p')).toBeHidden();
+  }
   const before = page.url();
   for (const value of await page.locator('#guide-form input[type="checkbox"]:checked').evaluateAll(inputs =>
     inputs.map(input => (input as HTMLInputElement).value))) {
@@ -26,9 +31,15 @@ async function journey(page: Page, input: Journey, solution: string) {
   await page.reload();
   for (const [question, values] of Object.entries(input)) await answer(page, question, values);
   await expect(page.locator('h1')).toHaveAttribute('data-solution', solution);
+  await expect(page).toHaveTitle('Suggested approach | Agent platform guidance');
   await expect(page.locator('#guide-form')).toHaveCount(0);
   await expect(page.locator('#fit-detail .answer-summary')).toHaveCount(1);
-  await expect(page.locator('.answer-summary')).toBeHidden();
+  await expect(page.locator('.answer-summary')).toBeVisible();
+  await expect(page.locator('details, summary')).toHaveCount(0);
+  for (const option of await page.locator('[data-extension-option]').all()) {
+    await expect(option.locator('h3')).toBeVisible();
+    await expect(option.locator('.extension-explanation-content')).toBeVisible();
+  }
   await expect(page.locator('#custom-detail, .important, [data-extend]')).toHaveCount(0);
   await expect(page.locator('a[href$="#compare"]')).toHaveCount(0);
   for (const approach of await page.locator('#primary-option, #viable-options .recommendation-item').all()) {
@@ -38,6 +49,8 @@ async function journey(page: Page, input: Journey, solution: string) {
     await expect(approach.locator('.documentation-links a').filter({ hasText: /licensing/i })).toHaveCount(1);
   }
   await expect(page.locator('.shared-consideration')).toContainText('For all approaches:');
+  await expect(page.locator('.disclaimer a').filter({ hasText: 'Choose where to build your agent' })).toHaveAttribute('href', 'https://learn.microsoft.com/en-us/agents/agentic-choice/');
+  await expect(page.locator('.disclaimer a').filter({ hasText: 'Prerequisites, ownership, and production readiness' })).toHaveAttribute('href', 'https://learn.microsoft.com/en-us/agents/agentic-choice/agent-prerequisites-overview');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
@@ -53,14 +66,26 @@ async function backTo(page: Page, question: string) {
 
 test('opening choices, validation, disabled voice and progress remain explicit', async ({ page }) => {
   await page.goto('');
-  await expect(page).toHaveTitle(/\(Draft\) \| Agent platform guidance$/);
-  await expect(page.locator('h1')).toContainText('Who will use the agent, and where?');
+  await expect(page).toHaveTitle('Who will use the agent, and where? | Agent platform guidance');
+  await expect(page.locator('h1')).toHaveText('Who will use the agent, and where?');
+  await expect(page.locator('.brand')).toHaveAccessibleName('Choose where to build your agent home');
+  await expect(page.locator('.brand span')).toHaveText('Choose where to build your agent');
+  await expect(page.locator('footer')).toHaveCount(0);
+  await expect(page.locator('.guide-intro')).toContainText('This guided experience is a companion to the Microsoft Learn article');
+  await expect(page.locator('.guide-intro a')).toHaveAttribute('href', 'https://learn.microsoft.com/en-us/agents/agentic-choice/');
   await expect(page.locator('input[name="audience"]')).toHaveCount(4);
   await expect(page.locator('input:checked')).toHaveCount(0);
   await expect(page.locator('[data-reset]')).toBeDisabled();
   await expect(page.locator('.question-position')).toHaveText('Question 1 of 3');
   await expect(page.locator('input[value="customers-voice"]')).toBeDisabled();
-  await expect(page.locator('.unavailable-reason')).toHaveText('Not covered by this wizard. More guidance coming soon.');
+  await expect(page.locator('.unavailable-reason')).toHaveText('Not currently covered here. More guidance coming soon.');
+  const disabledChoice = page.locator('.guide-choice:has(input:disabled)');
+  const disabledBackground = await disabledChoice.evaluate(node => getComputedStyle(node).backgroundColor);
+  const availableChoice = page.locator('.guide-choice:has(input:enabled)').first();
+  await availableChoice.hover();
+  expect(await availableChoice.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(disabledBackground);
+  await disabledChoice.hover();
+  await expect(disabledChoice).toHaveCSS('background-color', disabledBackground);
   await page.locator('#continue').click();
   await expect(page.locator('#question-error')).toBeVisible();
   await expect(page.locator('input').first()).toBeFocused();
@@ -71,22 +96,70 @@ test('opening choices, validation, disabled voice and progress remain explicit',
   await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'complexity');
 });
 
+test('question help uses a keyboard-accessible plus/minus disclosure consistently', async ({ page }) => {
+  await page.goto('');
+  await answer(page, 'audience', ['employees-m365']);
+  const help = page.locator('.help');
+  const toggle = help.locator('summary');
+  await expect(help.locator('p')).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(help.locator('p')).toBeVisible();
+  await expect(help.locator('p')).toContainText('the organization defines the required steps, checks, and responsibilities ahead of time');
+  await expect(help.locator('.help-toggle-vertical')).toHaveCSS('display', 'none');
+  await page.keyboard.press('Enter');
+  await expect(help.locator('p')).toBeHidden();
+  await expect(help.locator('.help-toggle-vertical')).toHaveCSS('display', 'inline');
+  await answer(page, 'direction', ['employee']);
+  await toggle.click();
+  await expect(help.locator('p')).toBeVisible();
+  await expect(help.locator('.help-toggle-vertical')).toHaveCSS('display', 'none');
+});
+
 for (let mask = 1; mask < 8; mask++) {
   const jobs = ['knowledge', 'actions', 'complex'].filter((_, bit) => mask & (1 << bit));
   test(`employee jobs: ${jobs.join(' + ')}`, async ({ page }) => {
-    const solution = mask === 1 ? 'builder' : 'cowork';
+    const solution = mask === 1 ? 'chat' : 'cowork';
     await journey(page, employee(jobs), solution);
+    await expect(page.locator('.it-support-note, .shared-it-support-note')).toHaveCount(0);
+    const supportNote = page.locator('#primary-option [data-component="considerations"] li').filter({ hasText: /^Diagnostic telemetry/ });
+    await expect(supportNote).toBeVisible();
+    await expect(supportNote).toContainText("Diagnostic telemetry available to your organization is limited, which may affect IT's ability to investigate issues and provide ongoing support.");
+    await expect(supportNote).toContainText('Consider Copilot Studio when more detailed diagnostics and IT-managed support are required.');
+    const alternativeSupportNote = page.locator('#viable-options [data-component="considerations"] li').filter({ hasText: /^Diagnostic telemetry/ });
+    if (solution === 'chat') {
+      await expect(alternativeSupportNote).toBeVisible();
+      await expect(alternativeSupportNote).toHaveText((await supportNote.textContent())!);
+    } else await expect(alternativeSupportNote).toHaveCount(0);
+    const chatAlternative = page.locator('#other-options li').filter({ hasText: /^Copilot Chat with connectors and plugins:/ });
+    if (jobs.includes('complex') || solution === 'chat') {
+      await expect(chatAlternative).toHaveCount(0);
+    } else {
+      await expect(chatAlternative).toBeVisible();
+      await expect(chatAlternative).toContainText('approved knowledge and supported integrations directly in Chat');
+      await expect(chatAlternative).toContainText('Standalone agents remain supported');
+      await expect(chatAlternative).toContainText('clearly defined task scope and reusable instructions');
+    }
     for (const [value, text] of [
       ['knowledge', 'Questions and guidance:'], ['actions', 'Business-system actions:'], ['complex', 'Cross-app and document work:'],
     ]) {
       if (jobs.includes(value)) await expect(page.locator('#fit-detail')).toContainText(text);
       else await expect(page.locator('#fit-detail')).not.toContainText(text);
     }
-    if (solution === 'builder') {
-      await expect(page.locator('.result-guidance')).toHaveText('Create and configure this agent in Agent Builder.');
-      await expect(page.locator('.terminology-note')).toContainText('Copilot is replacing the Agents page with Plugins.');
+    if (solution === 'chat') {
+      await expect(page.locator('#primary-title')).toHaveText('Copilot Chat with connectors and plugins');
+      await expect(page.locator('.result-guidance')).toContainText('Start with Copilot Chat.');
+      await expect(page.locator('.approach-overview')).toContainText('Copilot is replacing the Agents page with Plugins.');
+      await expect(page.locator('.approach-overview')).toContainText('Plugins can include agents, skills, and connectors.');
+      await expect(page.locator('.approach-overview')).toContainText('standalone agent experiences remain supported');
+      await expect(page.locator('.result-options #viable-options h2')).toHaveText('Microsoft Copilot declarative agent');
+      await expect(page.locator('#viable-options .result-lead')).toContainText('Use a standalone agent experience when you want a clearly defined task scope');
+      await expect(page.locator('#viable-options [data-component="authoring"] dd')).toHaveText('Agent Builder');
+      await expect(page.locator('#other-options')).toHaveCount(0);
     } else {
       await expect(page.locator('#primary-title')).toContainText('Cowork');
+      await expect(page.locator('#primary-option [data-component="considerations"]')).toContainText('identity-based spending policies for users and groups');
+      await expect(page.locator('#primary-option .solution-documentation a').filter({ hasText: 'Plugins naming and registry announcement' })).toHaveAttribute('href', 'https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/introducing-the-plugin-registry---one-place-to-discover-and-govern-plugins-for-m/4559682');
       await expect(page.locator('.extension-conditional')).toHaveText('Developer (optional)');
       if (jobs.includes('actions')) {
         await expect(page.locator('.result-guidance')).toContainText('existing or custom plugins');
@@ -96,7 +169,7 @@ for (let mask = 1; mask < 8; mask++) {
         await expect(page.locator('#viable-options')).toHaveCount(0);
         if (jobs.includes('actions')) await expect(page.locator('.coverage-fallback')).toContainText('does not automatically provide');
       } else {
-        await expect(page.locator('#viable-options h2')).toHaveText('Microsoft 365 Copilot declarative agent: pro-code authoring');
+        await expect(page.locator('#viable-options h2')).toHaveText('Microsoft Copilot declarative agent: pro-code authoring');
         await expect(page.locator('#viable-options .terminology-note')).toContainText('Declarative agents remain the conversational component');
         await expect(page.locator('.approach-overview')).toContainText('existing or custom integrations');
         const preferred = await page.locator('#primary-option').evaluate(node => getComputedStyle(node).borderTopColor);
@@ -104,8 +177,6 @@ for (let mask = 1; mask < 8; mask++) {
         expect(preferred).not.toBe(alternative);
       }
     }
-    await page.locator('#fit-detail > summary').click();
-    await expect(page.locator('.answer-summary')).toBeVisible();
     for (const [value, text] of [
       ['knowledge', 'questions and guidance'], ['actions', 'business-system actions'], ['complex', 'cross-app and document work'],
     ]) if (jobs.includes(value)) await expect(page.locator('.answer-summary')).toContainText(text);
@@ -116,10 +187,22 @@ for (const audience of ['employees-m365', 'employees-web', 'customers-web']) {
   for (const complexity of ['routine', 'complex']) {
     test(`process: ${audience} / ${complexity}`, async ({ page }) => {
       await journey(page, process(complexity, audience), 'microsoft');
+      await expect(page.locator('[data-component="considerations"] li').filter({ hasText: /^Diagnostic telemetry/ })).toHaveCount(0);
       await expect(page.locator('#primary-option [data-component="configuration"] .extension-name')).toHaveText('Knowledge sources, skills, MCP servers, tools and workflows');
       await expect(page.locator('#primary-option [data-role="developer"]')).toHaveCount(0);
+      const authoring = page.locator('#primary-option [data-component="authoring"] dd');
+      await expect(authoring).toContainText('Author in Copilot Studio, or use Cowork and coding agents');
+      await expect(authoring).toContainText('Copilot Studio MCP and/or the msagent CLI (preview), as supported by the host.');
+      await expect(page.locator('#primary-option .solution-documentation a').filter({ hasText: 'Copilot Studio MCP for authoring and management' })).toHaveAttribute('href', 'https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/copilot-studio-mcp');
+      await expect(page.locator('#primary-option .solution-documentation a').filter({ hasText: 'Copilot Studio msagent CLI (preview)' })).toHaveAttribute('href', 'https://learn.microsoft.com/en-us/copilot/managed-runtime/developer/agents/cli/');
+      await expect(page.locator('#primary-option .solution-documentation a').filter({ hasText: 'Use msagent with coding agents' })).toHaveAttribute('href', 'https://github.com/microsoft/AgentHosting.Cli/blob/main/docs/Using%20msagents%20CLI%20with%20GitHub%20Copilot.md');
       await expect(page.locator('#primary-option [data-component="considerations"]')).toContainText('does not support voice');
-      await expect(page.locator('#primary-option .extension-documentation-note strong')).toHaveText('Custom handover pattern coming soon.');
+      await expect(page.locator('#primary-option [data-component="considerations"]')).toContainText('Live-agent handoff is not currently supported');
+      await expect(page.locator('#primary-option .extension-documentation-note')).toHaveCount(0);
+      await expect(page.locator('#primary-option [data-component="considerations"]')).toContainText('Authoring, testing, evaluations, and runtime activity consume Copilot Credits');
+      await expect(page.locator('#primary-option [data-component="considerations"]')).toContainText('not included in a Microsoft 365 Copilot user license');
+      await expect(page.locator('#primary-option [data-component="considerations"]')).toContainText('resource-based spending policies');
+      await expect(page.locator('#primary-option')).not.toContainText('Custom handover pattern coming soon.');
       await expect(page.locator('main > .result-authentication, #viable-options .result-authentication')).toHaveCount(0);
       if (audience === 'employees-web') {
         await expect(page.locator('#primary-option .result-authentication')).toHaveText('Internal website or custom app authentication: Microsoft Entra ID.');
@@ -132,6 +215,7 @@ for (const audience of ['employees-m365', 'employees-web', 'customers-web']) {
         await expect(page.locator('.existing-agent-guidance')).toHaveText('Recommended only for extending an existing agent that is working well and still meets requirements.');
         await expect(page.locator('.option-note')).toContainText('This guidance prefers upgrading');
         await expect(page.locator('#viable-options [data-role="developer"]')).toHaveCount(0);
+        await expect(page.locator('#viable-options [data-component="considerations"]')).toContainText('Billing starts after publication.');
         await expect(page.locator('#viable-options [data-component="configuration"] .extension-name')).toHaveText('Knowledge, topics and tools');
         await expect(page.locator('.approach-overview')).toHaveCount(0);
         await expect(page.locator('#primary-option .documentation-links a').first()).toHaveAttribute('href', /agents-experience\/overview$/);
@@ -140,6 +224,16 @@ for (const audience of ['employees-m365', 'employees-web', 'customers-web']) {
     });
   }
 }
+
+test('legacy extensibility links return to the assessment or current result', async ({ page }) => {
+  await page.goto('#extensions');
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
+  await journey(page, process('routine', 'customers-web'), 'microsoft');
+  await page.evaluate(() => { location.hash = 'extensions'; });
+  await expect(page).toHaveURL(/#recommendation$/);
+  await expect(page.locator('#primary-option [data-component="extensibility"] dt')).toHaveText('Extensibility options');
+  await expect(page.locator('#viable-options [data-component="extensibility"] dt')).toHaveText('Extensibility options');
+});
 
 test('wizard Back and browser history move consistently without restoring cleared answers', async ({ page }) => {
   await journey(page, employee(['knowledge', 'actions']), 'cowork');
@@ -177,14 +271,14 @@ test('reset and removed comparison routes never resurrect an assessment', async 
   await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
 });
 
-test('feedback links preserve current normalized selections and explicit new-tab privacy notices', async ({ page }) => {
+test('feedback links identify their scope and preserve current normalized selections in a new tab', async ({ page }) => {
   await page.goto('');
   const general = page.getByRole('link', { name: 'Submit feedback', exact: true });
   const generalUrl = new URL((await general.getAttribute('href'))!);
   expect(generalUrl.searchParams.get('template')).toBe('general-feedback.yml');
   expect(generalUrl.searchParams.has('context')).toBe(false);
   await expect(general).toHaveAttribute('target', '_blank');
-  await expect(page.locator('#header-feedback-notice')).toContainText('Public GitHub issue');
+  await expect(page.locator('.header-feedback')).toHaveText('Submit feedback');
   await answer(page, 'audience', ['employees-m365']);
   await answer(page, 'direction', ['employee']);
   await page.locator('input[value="knowledge"]').check();
@@ -192,10 +286,11 @@ test('feedback links preserve current normalized selections and explicit new-tab
   const step = new URL((await page.locator('#context-feedback-link').getAttribute('href'))!);
   expect(step.searchParams.get('step')).toBe('What does the agent need to do?');
   expect(step.searchParams.get('context')).toContain('Answer questions or provide guidance; Take action in business systems');
-  await expect(page.locator('#context-feedback-notice')).toContainText('GitHub account is required to submit a public issue');
+  await expect(page.locator('.context-feedback')).toHaveText('Submit feedback on this question');
   await expect(page.locator('#context-feedback-link')).toHaveAttribute('target', '_blank');
   await expect(page.locator('#context-feedback-link')).toHaveAttribute('rel', 'noopener noreferrer');
   await page.locator('#continue').click();
+  await expect(page.locator('.context-feedback')).toHaveText('Submit feedback on this recommendation');
   const result = new URL((await page.locator('#context-feedback-link').getAttribute('href'))!);
   expect(result.searchParams.get('step')).toBe('Recommendation');
   expect(result.searchParams.get('context')).toContain('Preferred starting point: Cowork');
@@ -238,8 +333,8 @@ test('layout stays stable between questions and results and keyboard controls re
     await expect(page.locator('h1')).toBeFocused();
   }
   expect(await frame()).toEqual(initial);
-  await page.locator('#fit-detail > summary').focus();
-  await page.keyboard.press('Enter');
+  await page.locator('#context-feedback-link').focus();
+  await expect(page.locator('#context-feedback-link')).toBeFocused();
   await expect(page.locator('.answer-summary')).toBeVisible();
   await page.screenshot({ path: info.outputPath('reviewed-result.png'), fullPage: true });
   await backTo(page, 'job');
@@ -258,9 +353,10 @@ test('project-base assets, internal links, and legacy comparison redirect resolv
   const assets = await page.locator('link[rel="stylesheet"], script[src], link[rel="icon"]').evaluateAll(nodes =>
     nodes.map(node => node.getAttribute('href') ?? node.getAttribute('src') ?? ''));
   for (const asset of assets) expect(new URL(asset, baseURL!).pathname.startsWith(expected)).toBe(true);
-  await page.getByRole('link', { name: 'Scope', exact: true }).click();
-  await expect(page.locator('h1')).toContainText('Scope');
-  await expect(page.locator('main')).toContainText('Opening contextual feedback');
+  await expect(page.getByRole('link', { name: 'Scope', exact: true })).toHaveCount(0);
+  await page.goto('#scope');
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
+  await expect(page).toHaveURL(/#guide\/audience$/);
   await page.goto(new URL('compare/', baseURL!).href);
   await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
   expect(new URL(page.url()).pathname).toBe(expected);
@@ -271,7 +367,8 @@ test('static documentation remains available without JavaScript', async ({ brows
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto(baseURL!);
-  await expect(page.locator('#page-title')).toContainText('(Draft)');
+  await expect(page.locator('#page-title')).toHaveText('Agent platform selection for Microsoft 365 and Copilot Studio');
+  await expect(page.locator('.reference-intro a')).toHaveAttribute('href', 'https://learn.microsoft.com/en-us/agents/agentic-choice/');
   await expect(page.locator('#no-script-message')).toBeVisible();
   expect(await page.locator('#no-script-message').evaluate(node => node.textContent)).toContain('interactive assessment requires JavaScript');
   await expect(page.locator('[aria-label="Platform documentation"] a')).toHaveCount(5);

@@ -6,6 +6,10 @@ Copilot Studio. The assessment identifies a starting point, applicable
 alternatives, and approach-specific considerations; it does not certify that
 every required integration or publishing route is supported.
 
+This guided experience is a companion to the Microsoft Learn article
+[Choose where to build your agent](https://learn.microsoft.com/en-us/agents/agentic-choice/),
+whose title is used in the site header.
+
 ## Run locally
 
 Requires Node 22.12+ and npm 9.6.5+.
@@ -17,9 +21,9 @@ npm run dev
 
 Open `http://localhost:4321/`. Answers remain in tab memory and reset on refresh.
 There are no accounts, analytics, external API calls, automatic answer
-submissions, or remote font requests. Fonts and application assets are bundled
-locally. Without JavaScript, the landing page provides scope information and
-links to official documentation.
+submissions, or remote font requests. Microsoft Learn-inspired styling uses
+system fonts, neutral surfaces, blue links, and locally bundled application assets.
+Without JavaScript, the landing page links to official documentation.
 
 ## Assessment paths
 
@@ -40,17 +44,27 @@ the first question. Neither history state nor browser storage contains answers.
 
 Employee-directed jobs are cumulative:
 
-- Questions/guidance alone leads to a declarative agent configured in Agent
-  Builder.
+- Questions/guidance alone starts with Copilot Chat with connectors and plugins,
+  alongside a standalone declarative-agent experience configured in Agent Builder
+  for clearly scoped tasks with reusable instructions and selected knowledge.
+  The top-level introduction explains the Plugins naming change and continued
+  support for standalone agent experiences.
 - Business-system actions without complex cross-app work presents Cowork and a
-  developer-authored Microsoft 365 Copilot declarative agent.
+  developer-authored Microsoft Copilot declarative agent.
 - Complex cross-app/document work leads to Cowork, including combinations with
   guidance or business actions.
 
 Cowork can use existing or custom plugins and integrations. Incomplete existing
 plugin coverage does not automatically require changing approaches. A dedicated
 Copilot agent does not automatically provide Cowork's cross-app execution.
+Cowork results link the official plugin registry announcement supporting the
+Work IQ Dev Tools plugin-authoring guidance.
 The rationale explains every selected job, not just the most complex one.
+
+Non-complex business-action results also present Copilot Chat with connectors
+and plugins as an alternative. Its description is shared with the knowledge-only
+starting point. Complex cross-app requirements do not show Chat as an alternative,
+and their primary recommendation remains Cowork.
 
 Organization-directed, employee web/app, and customer web/app routes prefer
 Copilot Studio with the Microsoft Copilot harness. For focused question-answering
@@ -62,7 +76,7 @@ describe Standard as unsupported or impose an upgrade deadline.
 Website embedding does not select SDK. Fixed business rules do not select
 Standard. No new/existing-agent lifecycle, voice/handover, model-ownership, or
 extensibility question is added to the assessment. The Microsoft Copilot harness
-does not support voice; the custom handover-pattern status is separate.
+does not support voice, and live-agent handoff is not currently supported.
 
 ## Results and terminology
 
@@ -71,13 +85,37 @@ options, Considerations, and Learn more. Developer-authored API/MCP actions rema
 required build work for the pro-code approach, rather than being presented as an
 optional add-on.
 
+Copilot Chat, Agent Builder, and Cowork include shared IT support guidance about
+limited diagnostic telemetry in their normal Considerations lists, without a
+separate highlighted callout. The guidance does not change recommendation routing.
+
+Extensibility descriptions, recommendation rationale, and exclusions stay visible
+in static sections with consistent headings. Optional question help uses native,
+keyboard-accessible disclosures with a consistent plus/minus control.
+
 The Microsoft Copilot harness's authentication note is scoped to its own
 approach, not Standard. Each approach links to relevant licensing documentation;
 licensing requirements are not expanded into assessment questions.
+Cowork and Copilot Studio include short cost considerations distinguishing
+identity-based and resource-based spending policies. Microsoft Copilot harness
+guidance covers development and runtime credit consumption; Standard guidance
+notes that billing starts after publication. Results link directly to the
+prerequisites, ownership, and production-readiness guidance.
 
-The SDK can support custom handover patterns, custom orchestration using your
-own model, or additional integrations. These are implementation options rather
-than competing use cases or an automatic replacement for a managed agent.
+Microsoft Copilot harness results share an authoring description covering
+Copilot Studio, Cowork, and coding agents. External authoring uses Copilot Studio
+MCP and/or the msagent CLI (preview), subject to host support. Results link the
+MCP authoring overview, CLI documentation, and coding-assistant setup guide.
+
+The SDK can support developer-owned clients, custom orchestration using your
+own model, or additional integrations. The documented SDK-to-Copilot Studio
+and Copilot Studio-to-SDK agent routes support the Standard harness; other
+harnesses and custom-client patterns require separate support confirmation.
+Results link to the integration guidance without repeating the notice.
+Standard SDK guidance retains custom handover patterns without implying a
+Microsoft Copilot harness handoff workaround or making roadmap promises.
+These are implementation options rather than competing use cases or an
+automatic replacement for a managed agent.
 A2A and Foundry-agent connections have separate, harness-specific documentation.
 Foundry is not offered as a primary platform in this comparison.
 
@@ -86,10 +124,12 @@ A declarative agent remains the conversational component; a plugin can package
 it with skills and integrations. Standalone agents remain supported. Results
 link both the naming announcement and the technical documentation.
 
-The standalone comparison page has been removed. Legacy `/compare/` links
+The standalone comparison and extensibility pages have been removed. Legacy `/compare/` links
 redirect to the assessment and `#compare` resolves to the current result or
-relevant question. A Related guidance placeholder is intentionally not a link
-until its destination is supplied.
+relevant question. Legacy `#extensions` links return to the current assessment
+step or result. Extensibility options remain within each approach's result section.
+Related guidance links on results open the companion Microsoft Learn article
+and prerequisites guidance.
 
 ## Feedback
 
@@ -101,8 +141,9 @@ not click history, disabled choices, or stale branch selections.
 Links open a new tab and do not submit an issue automatically. Opening contextual
 feedback sends its URL parameters to GitHub and may leave them in browser history.
 Visitors can edit or remove that context before submitting. A GitHub account is
-required and submitted issues are public. The notices explain these consequences
-before navigation; do not include confidential information.
+required and submitted issues are public. The header shows a simple Submit feedback
+link; contextual links specify feedback on the current question or recommendation.
+Do not include confidential information.
 
 The forms must exist on the repository's default branch. No backend, token,
 new dependency, or category dropdown is required.

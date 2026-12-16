@@ -19,6 +19,7 @@ test('feedback preserves template names and existing field IDs', () => {
   for (const request of [{ kind: 'step', answers, questionId: 'job' }, { kind: 'result', answers }] as const) {
     const url = new URL(feedbackUrl(request));
     assert.equal(url.searchParams.get('template'), 'feedback.yml');
+    assert.match(url.searchParams.get('context')!, /^Agent platform guidance\n\nCurrent selected requirements:/);
     assert.equal(url.searchParams.has('area'), false);
     for (const key of url.searchParams.keys()) {
       if (key !== 'template' && key !== 'title') assert.ok(template.includes(`id: ${key}\n`));
