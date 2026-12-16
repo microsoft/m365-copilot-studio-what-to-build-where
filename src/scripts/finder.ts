@@ -1,4 +1,4 @@
-import { questions, roleDetails, extensionRoles, documentation, experienceTitles, declarativeAgentTerminology, customExtensibility, has, studioAudience, type Answers, type Question, type QuestionId, type SolutionExtension, type ExtensionRole, type SolutionComposition, type DocumentationLink, type ExtensibilityOption } from '../data/guidance';
+import { questions, roleDetails, extensionRoles, documentation, experienceTitles, has, studioAudience, type Answers, type Question, type QuestionId, type SolutionExtension, type ExtensionRole, type SolutionComposition, type DocumentationLink, type ExtensibilityOption } from '../data/guidance';
 import { getFlow } from '../lib/flow';
 import { recommend } from '../lib/recommend';
 import { feedbackUrl } from '../lib/feedback';
@@ -14,8 +14,6 @@ function escape(value: string): string {
 }
 
 const list = (items: string[]): string => `<ul>${items.map(item => `<li>${escape(item)}</li>`).join('')}</ul>`;
-
-const caption = '<p class="guide-caption">Agent platform selection</p>';
 
 const main = required<HTMLElement>('#main');
 const recommendation = () => recommend(answers);
@@ -90,10 +88,10 @@ function questionView(q: Question): string {
   const steps = flow();
   const index = steps.findIndex(item => item.id === q.id);
   return `${controls(index > 0 ? `guide/${steps[index - 1].id}` : undefined, index + 1)}
-    ${caption}${q.id === 'audience' ? '<p class="guide-intro">Guidance for platform owners, Center of Excellence leads and architects selecting a conversational agent platform across Microsoft 365 and Copilot Studio.</p>' : ''}
+    ${q.id === 'audience' ? `<p class="guide-intro">Guidance for platform owners, Center of Excellence leads and architects selecting a conversational agent platform across Microsoft 365 and Copilot Studio. This guided experience is a companion to the Microsoft Learn article ${documentationLink(documentation.agenticChoice)}.</p>` : ''}
     <form class="guide-form" id="guide-form" data-question="${q.id}" novalidate>
       <fieldset aria-describedby="question-hint">
-        <legend><h1 data-focus tabindex="-1">${escape(q.title)} <span class="heading-draft">(Draft)</span></h1></legend>
+        <legend><h1 data-focus tabindex="-1">${escape(q.title)}</h1></legend>
         <p class="question-hint" id="question-hint">${escape(q.hint)}</p>
         <div class="guide-choices">${q.choices.map(choice => {
           const disabledReason = choice.disabledReason?.(answers);
@@ -101,8 +99,8 @@ function questionView(q: Question): string {
         }).join('')}</div>
       </fieldset>
       <p class="form-error" id="question-error" role="alert" hidden>Select ${q.multiple ? 'at least one answer' : 'an answer'} to continue.</p>
-      ${q.help ? `<details class="help"><summary>${escape(q.help.title)}</summary><p>${escape(q.help.text)}</p></details>` : ''}
-      <div class="guide-submit"><button class="button button-primary" type="submit" id="continue">Continue</button><small>You can go back and change your answers.</small></div>
+      ${q.help ? `<details class="help"><summary><span>${escape(q.help.title)}</span><svg class="help-toggle-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8h10"/><path class="help-toggle-vertical" d="M8 3v10"/></svg></summary><p>${escape(q.help.text)}</p></details>` : ''}
+      <div class="guide-submit"><button class="button button-primary" type="submit" id="continue">Continue</button><small>Or you can go back and change your answers.</small></div>
     </form>`;
 }
 
@@ -132,24 +130,16 @@ function documentationLinks(links: DocumentationLink[], className = 'documentati
 }
 
 function extensibilityOptionView(option: ExtensibilityOption): string {
-  if (option.id === 'sdk') {
-    const link = option.documentation[0];
-    if (!link) throw new Error('SDK extensibility requires a documentation link.');
-    return `<div class="extension-option extension-explanation" data-extension-option="sdk"><div class="extension-explanation-content extension-compact-content">
-      <p>${documentationLink(link, option.name, 'extension-heading')}: ${escape(option.description)}</p>
-      ${option.documentationNote ? `<p class="extension-documentation-note"><strong>${escape(option.documentationNote)}</strong></p>` : ''}
-      ${option.considerations?.length ? `<ul class="extension-considerations" aria-label="SDK considerations">${option.considerations.map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}
-    </div></div>`;
-  }
-  if (option.id === 'agents') {
-    return `<div class="extension-option extension-explanation" data-extension-option="agents"><div class="extension-explanation-content extension-compact-content"><p><span class="extension-heading">${escape(option.name)}</span>: ${option.documentation.map(link => documentationLink(link)).join(' / ')}.</p></div></div>`;
-  }
-  const content = `<div class="extension-explanation-content">
+  if (option.id === 'sdk' && !option.documentation.length) throw new Error('SDK extensibility requires a documentation link.');
+  return `<section class="extension-option extension-explanation" data-extension-option="${escape(option.id)}" aria-label="${escape(option.name)}">
+    <h3 class="extension-heading">${escape(option.name)}</h3>
+    <div class="extension-explanation-content">
       <p>${escape(option.description)}</p>
-      ${option.documentationNote ? `<p class="extension-documentation-note">${escape(option.documentationNote)}</p>` : ''}
+      ${option.documentationNote ? `<p class="extension-documentation-note">${option.id === 'sdk' ? `<strong>${escape(option.documentationNote)}</strong>` : escape(option.documentationNote)}</p>` : ''}
+      ${option.considerations?.length ? `<ul class="extension-considerations">${option.considerations.map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}
       ${documentationLinks(option.documentation, 'extension-documentation', `${option.name} documentation`)}
-    </div>`;
-  return `<details class="extension-option extension-explanation" data-extension-option="${escape(option.id)}"><summary>${escape(option.name)}</summary>${content}</details>`;
+    </div>
+  </section>`;
 }
 
 function compositionView(composition: SolutionComposition): string {
@@ -188,15 +178,17 @@ function resultView(): string {
   const multiple = r.options.length > 0;
   const title = multiple
     ? `<h2 id="primary-title">${escape(r.title)}</h2>`
-    : `<h1 class="wide-heading" id="primary-title" data-solution="${r.id}" data-focus tabindex="-1">${escape(r.title)} <span class="heading-draft">(Draft)</span></h1>`;
+    : `<h1 class="wide-heading" id="primary-title" data-solution="${r.id}" data-focus tabindex="-1">${escape(r.title)}</h1>`;
   const guidance = `${r.guidance ? `<p class="result-guidance">${escape(r.guidance)}</p>` : ''}${r.coverageFallback ? `<p class="coverage-fallback">${escape(r.coverageFallback)}</p>` : ''}`;
   const primary = `<section id="primary-option" class="${multiple ? 'recommendation-item' : ''}" data-status="${r.status}" aria-labelledby="primary-title">
     ${title}${!multiple ? guidance : ''}
-    <p class="result-lead">${escape(r.introduction)}${r.terminology ? ` <span class="terminology-note">${escape(r.terminology)}</span>` : ''}${r.authentication ? ` <span class="result-authentication">${escape(r.authentication)}</span>` : ''}</p>${compositionView(r)}</section>`;
+    <p class="result-lead">${escape(r.introduction)}${r.terminology && !multiple ? ` <span class="terminology-note">${escape(r.terminology)}</span>` : ''}${r.authentication ? ` <span class="result-authentication">${escape(r.authentication)}</span>` : ''}</p>${compositionView(r)}</section>`;
   const hasStandard = r.options.some(option => option.consideration === 'existing-standard');
-  const overview = multiple && !hasStandard
-    ? '<p class="approach-overview">Two approaches: Cowork with existing or custom integrations, or a dedicated Microsoft 365 Copilot agent.</p>'
-    : '';
+  const overview = multiple && r.terminology
+    ? `<p class="approach-overview">${escape(r.terminology)}</p>`
+    : multiple && !hasStandard
+      ? `<p class="approach-overview">Two approaches: Cowork with existing or custom integrations, or a dedicated ${escape(experienceTitles.copilot)}.</p>`
+      : '';
   const options = r.options.map((option, index) => {
     const note = option.note ? `<span class="option-note">${escape(option.note)}</span>` : '';
     const upgrade = option.consideration
@@ -209,32 +201,15 @@ function resultView(): string {
       <h2 id="alternative-title-${index}">${escape(option.title)}</h2>
       <p class="result-lead">${description}${option.terminology ? ` <span class="terminology-note">${escape(option.terminology)}</span>` : ''}${note}${upgrade}</p>${compositionView(option)}</section>`;
   }).join('');
-  return `${controls(`guide/${flow().at(-1)?.id ?? 'audience'}`)}${caption}
-    ${multiple ? `<h1 class="wide-heading" data-solution="${r.id}" data-focus tabindex="-1">Approaches for your use case <span class="heading-draft">(Draft)</span></h1>
+  return `${controls(`guide/${flow().at(-1)?.id ?? 'audience'}`)}
+    ${multiple ? `<h1 class="wide-heading" data-solution="${r.id}" data-focus tabindex="-1">Approaches for your use case</h1>
       ${guidance}${overview}<div class="result-options" ${hasStandard ? 'data-comparison="existing-standard"' : ''}>${primary}<div id="viable-options">${options}</div></div>` : primary}
     <p class="shared-consideration"><strong>For all approaches:</strong> Evaluate task outcomes, tool actions and access to sensitive information before production.</p>
     <div class="detail-sections">
-      <details id="fit-detail"><summary>Why this recommendation</summary><div class="more-content">${answerSummaryView()}${list(r.reasons)}</div></details>
-      ${r.alternatives.length || r.excluded.length ? `<details id="other-options"><summary>Other options and exclusions</summary><div class="more-content">${r.alternatives.length ? '<h3>Other applicable options</h3>' + list(r.alternatives) : ''}${r.excluded.length ? '<h3>Why other routes were not selected</h3>' + list(r.excluded) : ''}</div></details>` : ''}
+      <section id="fit-detail" aria-labelledby="fit-title"><h2 id="fit-title">Why this recommendation</h2><div class="more-content">${answerSummaryView()}${list(r.reasons)}</div></section>
+      ${r.alternatives.length || r.excluded.length ? `<section id="other-options" aria-labelledby="other-options-title"><h2 id="other-options-title">Other options and exclusions</h2><div class="more-content">${r.alternatives.length ? '<h3>Other applicable options</h3>' + list(r.alternatives) : ''}${r.excluded.length ? '<h3>Why other routes were not selected</h3>' + list(r.excluded) : ''}</div></section>` : ''}
     </div>
-    <p class="disclaimer">Related guidance document: link to be supplied.</p>`;
-}
-
-function referenceView(kind: string): string {
-  const intro = `${controls(returnRoute)}${caption}`;
-  if (kind === 'scope') return `${intro}<h1 data-focus tabindex="-1">Scope <span class="heading-draft">(Draft)</span></h1>
-    <p class="reference-intro">This guidance compares conversational agentic experiences. Their deterministic business logic and scheduled or event-driven tasks remain in scope.</p>
-    <section class="reference-section"><h2>Outside this comparison</h2><p>Standalone business-process automation, including Copilot Studio workflows, requires separate automation guidance. Foundry agent development as a primary platform choice, the Customer Conversation harness, and declarative agents authored in Copilot Studio are excluded. Connecting to Foundry agents is covered as an extensibility option.</p></section>
-    <section class="reference-section"><h2>Draft guidance</h2><p>The Microsoft Copilot harness does not support voice. The unavailable customer voice route concerns other approaches outside the current guidance. The custom handover pattern is separate; “coming soon” does not provide a release date. Capabilities and preview availability require confirmation for the selected route. This guidance distinguishes standalone agents, plugin packages, and API/MCP actions. The related guidance document link is pending.</p></section>
-    <section class="reference-section"><h2>Data handling</h2><p>Answers stay in this tab and reset on refresh. This site uses no analytics or account sign-in. Opening contextual feedback sends your selected answers to GitHub in an editable issue form. A GitHub account is required to submit a public issue; review the context before sharing it.</p></section>`;
-  if (kind === 'extensions') return `${intro}<h1 data-focus tabindex="-1">Extensibility <span class="heading-draft">(Draft)</span></h1>
-    <p class="reference-intro">Extensibility covers deeper customization through developer-owned packages, integrations, clients, and backend components. Native knowledge, skills, and supported tool configuration belong to building and configuring the agent.</p>
-    <section class="reference-section"><h2>${experienceTitles.microsoft}</h2><p>Use the M365 Agents SDK for custom implementation patterns. These extensibility options do not add scenario questions or change the recommendation.</p>${customExtensibility('microsoft').map(extensibilityOptionView).join('')}</section>
-    <section class="reference-section"><h2>${experienceTitles.copilot}</h2><p>${escape(declarativeAgentTerminology)} ${documentationLink(documentation.pluginRegistry)}</p><p>Use the agent in a dedicated conversation or invoke it within Copilot Chat. API and MCP action plugins add external-service operations within a declarative agent. The broader installable plugin package can contain agents, skills, or MCP connections; support for each capability and registration route depends on the host.</p>${authoringView('Agent Builder for managed configuration; Work IQ Dev Tools (preview) for developer-authored packages and custom actions.')}<p>Keep deterministic business logic in the called services. Use M365 Agents Toolkit directly when lower-level manifest, app-package or lifecycle control is required. Reusing an approved agent or integration does not itself require owning its development.</p></section>
-    <section class="reference-section"><h2>Custom applications, clients, and channels</h2><p>Use Copilot Studio's built-in publishing options when they meet your needs. Custom clients support the Microsoft Copilot harness. Additional custom patterns for this harness will be published soon. SDK integrations do not require replacing the managed agent. If you build orchestration using your own model, your team operates those components. Existing documented Standard-harness client-library and SDK-agent examples remain route-specific.</p>${authoringView('Custom client development; M365 Agents SDK where applicable')}<p>Identity, Azure Bot, hosting, distribution, app packages, and Agent 365 requirements depend on the chosen integration route.</p></section>
-    <section class="reference-section"><h2>Cowork, documents, and apps</h2><p>Cowork Customize manages plugins and skills; Sources &amp; Skills handles activation and connector sign-in. Existing plugins can meet supported requirements without customer-developed code. Work IQ Dev Tools (preview) is optional for custom plugin packages. For in-app or document-context requirements, assess supported declarative-agent scenarios, Office Add-ins, and Copilot skills for Excel (preview).</p></section>
-    <p class="disclaimer">Related guidance document: link to be supplied.</p>`;
-  throw new Error(`Unknown reference view: ${kind}`);
+    <p class="disclaimer">Related guidance: ${documentationLink(documentation.agenticChoice)}; ${documentationLink(documentation.prerequisites)}.</p>`;
 }
 
 function updateContinue(): void {
@@ -251,8 +226,7 @@ function contextualFeedbackView(): string {
     ? feedbackUrl({ kind: 'step', questionId: question.id, answers })
     : feedbackUrl({ kind: 'result', answers });
   return `<div class="context-feedback">
-    <a id="context-feedback-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer" aria-describedby="context-feedback-notice">Give feedback on this ${question ? 'step' : 'recommendation'}</a>
-    <p id="context-feedback-notice">Opens a new tab and shares your current selected answers with GitHub in an editable issue form. A GitHub account is required to submit a public issue. Review or remove the context before submitting; do not include confidential information.</p>
+    <a id="context-feedback-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Submit feedback on this ${question ? 'question' : 'recommendation'}</a>
   </div>`;
 }
 function updateContextualFeedback(): void {
@@ -270,7 +244,7 @@ function render(): void {
     if (prerequisite) { go(`guide/${prerequisite.id}`, true); return; }
     main.innerHTML = questionView(q);
     returnRoute = current;
-    document.title = `${q.title} (Draft) | Agent platform guidance`;
+    document.title = `${q.title} | Agent platform guidance`;
   } else if (current === 'prerequisites') {
     go(complete() ? 'recommendation' : `guide/${missing()?.id ?? 'audience'}`, true);
     return;
@@ -278,13 +252,13 @@ function render(): void {
     if (!complete()) { go(`guide/${missing()?.id ?? 'audience'}`, true); return; }
     main.innerHTML = resultView();
     returnRoute = 'recommendation';
-    document.title = 'Suggested approach (Draft) | Agent platform guidance';
+    document.title = 'Suggested approach | Agent platform guidance';
   } else if (current === 'compare') {
     go(complete() ? 'recommendation' : `guide/${missing()?.id ?? 'audience'}`, true);
     return;
-  } else if (['extensions', 'scope'].includes(current)) {
-    main.innerHTML = referenceView(current);
-    document.title = `${current[0].toUpperCase() + current.slice(1)} (Draft) | Agent platform guidance`;
+  } else if (current === 'scope' || current === 'extensions') {
+    go(returnRoute, true);
+    return;
   } else { go('guide/audience', true); return; }
   updateContinue();
   if (current.startsWith('guide/') || current === 'recommendation') {

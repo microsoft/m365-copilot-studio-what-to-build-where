@@ -1,6 +1,6 @@
 export type QuestionId = 'audience' | 'direction' | 'job' | 'complexity';
 
-export type SolutionId = 'builder' | 'cowork' | 'microsoft' | 'review';
+export type SolutionId = 'chat' | 'cowork' | 'microsoft' | 'review';
 
 export type Answers = Partial<Record<QuestionId, string[]>>;
 
@@ -70,6 +70,10 @@ export const roleDetails: Record<ExtensionRole, { label: string; icon: string }>
 };
 
 export const documentation = {
+  agenticChoice: { label: 'Choose where to build your agent', url: 'https://learn.microsoft.com/en-us/agents/agentic-choice/' },
+  prerequisites: { label: 'Prerequisites, ownership, and production readiness', url: 'https://learn.microsoft.com/en-us/agents/agentic-choice/agent-prerequisites-overview' },
+  extensibilityGuidance: { label: 'Integration patterns and harness support', url: 'https://learn.microsoft.com/en-us/agents/agentic-choice/agent-extensibility-options' },
+  chat: { label: 'Copilot Chat, declarative agents, and Cowork', url: 'https://learn.microsoft.com/en-us/agents/agentic-choice/employee-guided-work-microsoft-365' },
   cowork: { label: 'Customize Cowork', url: 'https://learn.microsoft.com/en-us/copilot/cowork/cowork-customize' },
   coworkDevelopment: { label: 'Build Cowork plugins', url: 'https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugin-development' },
   coworkAdministration: { label: 'Cowork plugin administration', url: 'https://learn.microsoft.com/en-us/copilot/cowork/cowork-manage-plugins' },
@@ -97,17 +101,29 @@ export const documentation = {
   standardLicensing: { label: 'Standard harness licensing', url: 'https://learn.microsoft.com/en-us/microsoft-copilot-studio/billing-licensing' },
   upgrade: { label: 'Copilot Studio plugin upgrade guidance', url: 'https://github.com/microsoft/copilot-studio-plugin/blob/main/commands/migrate.md' },
   studioAuthoring: { label: 'Create and test in Copilot Studio', url: 'https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/authoring-first-bot' },
-  studioPlugin: { label: 'Code-based authoring with the Copilot Studio plugin', url: 'https://github.com/microsoft/copilot-studio-plugin' },
+  studioAuthoringMcp: { label: 'Copilot Studio MCP for authoring and management', url: 'https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/copilot-studio-mcp' },
+  studioCli: { label: 'Copilot Studio msagent CLI (preview)', url: 'https://learn.microsoft.com/en-us/copilot/managed-runtime/developer/agents/cli/' },
+  studioCodingAgents: { label: 'Use msagent with coding agents', url: 'https://github.com/microsoft/AgentHosting.Cli/blob/main/docs/Using%20msagents%20CLI%20with%20GitHub%20Copilot.md' },
 } satisfies Record<string, DocumentationLink>;
 
 export const coworkAuthoring = 'Cowork Customize for configuration; optional Work IQ Dev Tools (preview) for custom plugin packages.';
 
-export const microsoftAuthoring = 'Create and test in Copilot Studio. Other authoring surfaces: Cowork or coding agents (GitHub Copilot CLI or GitHub Copilot app).';
+export const microsoftAuthoring = 'Author in Copilot Studio, or use Cowork and coding agents with Copilot Studio MCP and/or the msagent CLI (preview), as supported by the host.';
 
-export const declarativeAgentTerminology = 'Copilot is replacing the Agents page with Plugins. Declarative agents remain the conversational component; a plugin can package an agent with skills and integrations. Standalone agents remain supported.';
+export const declarativeAgentTerminology = 'Copilot is replacing the Agents page with Plugins. Plugins can include agents, skills, and connectors. Declarative agents remain the conversational component, and standalone agent experiences remain supported.';
+
+export const copilotChatGuidance = {
+  title: 'Copilot Chat with connectors and plugins',
+  description: 'Use approved knowledge and supported integrations directly in Chat when you do not need a dedicated agent.',
+  standalone: 'Standalone agents remain supported and are useful when you need a clearly defined task scope and reusable instructions.',
+};
+
+export const copilotChatAlternative = `${copilotChatGuidance.title}: ${copilotChatGuidance.description} ${copilotChatGuidance.standalone}`;
+
+export const itSupportNote = "Diagnostic telemetry available to your organization is limited, which may affect IT's ability to investigate issues and provide ongoing support. Consider Copilot Studio when more detailed diagnostics and IT-managed support are required.";
 
 export const experienceTitles = {
-  copilot: 'Microsoft 365 Copilot declarative agent',
+  copilot: 'Microsoft Copilot declarative agent',
   microsoft: 'Copilot Studio agent with the Microsoft Copilot harness',
   standard: 'Copilot Studio agent with the Standard harness',
 };
@@ -130,8 +146,8 @@ export const questions: Question[] = [
     choices: [
       { id: 'employees-m365', label: 'Employees in Microsoft 365', description: 'An employee experience in the Microsoft 365 Copilot workspace.' },
       { id: 'employees-web', label: 'Employees across a website or custom app and Microsoft 365 Copilot or Teams', description: 'The same agent must work on an internal, authenticated website or custom app, plus Microsoft 365 Copilot, Teams, or both.' },
-      { id: 'customers-web', label: 'Customers on a website or in a custom app', description: 'A customer-facing conversation embedded in a website, web app, or mobile app.' },
-      { id: 'customers-voice', label: 'Customers using voice or telephony', description: 'A customer-facing voice conversation, including telephone-based services.', disabledReason: () => 'Not covered by this wizard. More guidance coming soon.' },
+      { id: 'customers-web', label: 'Customers on a website or in a custom app', description: 'A customer-facing experience embedded in a website, web app, or mobile app.' },
+      { id: 'customers-voice', label: 'Customers using voice or telephony', description: 'A customer-facing voice conversation, including telephone-based services.', disabledReason: () => 'Not currently covered here. More guidance coming soon.' },
     ],
   },
   {
@@ -142,7 +158,7 @@ export const questions: Question[] = [
       { id: 'employee', label: 'The person using the agent guides the task', description: 'The person directs the task using approved knowledge and capabilities. This can include reading or updating CRM records.' },
       { id: 'organization', label: 'The organization defines the process', description: 'The solution must follow defined steps, controls, and responsibilities, with room for the agent to adapt.' },
     ],
-    help: { title: 'How do I distinguish these?', text: 'A person can ask an agent to retrieve information or carry out a permitted operation through approved integrations, while directing the task and its execution. In an organization-designed process, the solution defines the required steps, checks, and responsibilities. Both patterns can read and write systems of record, subject to permissions and approval policies. The distinction is who directs the work. If your project includes both, consider one part at a time.' },
+    help: { title: 'How do I distinguish these?', text: 'A person can ask an agent to retrieve information or carry out a permitted operation through approved integrations, while directing the task and its execution. In an organization-designed process, the organization defines the required steps, checks, and responsibilities ahead of time. Both patterns can read and write systems of record, subject to permissions and approval policies. The distinction is who directs the work. If your project includes both, consider one part at a time.' },
   },
   {
     id: 'job', title: 'What does the agent need to do?',
@@ -169,9 +185,10 @@ export const questions: Question[] = [
 export function customExtensibility(harness: 'microsoft' | 'standard'): ExtensibilityOption[] {
   return [{
     id: 'sdk', name: 'M365 Agents SDK',
-    description: 'Build custom handover patterns, custom orchestration using your own model, or additional integrations.',
-    documentation: [documentation.sdk],
-    documentationNote: harness === 'microsoft' ? 'Custom handover pattern coming soon.' : undefined,
+    description: harness === 'microsoft'
+      ? 'Build developer-owned clients, integrations, or orchestration using your own model. Validate compatibility with the selected Copilot Studio harness.'
+      : 'Build custom handover patterns, custom orchestration using your own model, or additional integrations.',
+    documentation: [documentation.sdk, harness === 'microsoft' ? documentation.extensibilityGuidance : documentation.sdkIntegration],
     considerations: [
       "Use Copilot Studio's built-in publishing options when they meet your needs. For SDK extensions, your team maintains the custom code and any services it hosts.",
       'If you build orchestration using your own model, your team also operates and evaluates those components and owns their compliance and responsible AI.',

@@ -1,4 +1,4 @@
-import { has, employee, m365Experience, organization, studioAudience, documentation, experienceTitles, coworkAuthoring, microsoftAuthoring, declarativeAgentTerminology, customExtensibility, type Answers, type Recommendation } from '../data/guidance';
+import { has, employee, m365Experience, organization, studioAudience, documentation, experienceTitles, coworkAuthoring, microsoftAuthoring, declarativeAgentTerminology, copilotChatGuidance, copilotChatAlternative, itSupportNote, customExtensibility, type Answers, type Recommendation } from '../data/guidance';
 import { getFlow } from './flow';
 export function recommend(input: Answers): Recommendation {
   const { answers, missing } = getFlow(input);
@@ -11,6 +11,7 @@ export function recommend(input: Answers): Recommendation {
   if (employee(answers) && m365Experience(answers)) {
     const actions = has(answers, 'job', 'actions');
     const complex = has(answers, 'job', 'complex');
+    if (actions && !complex) r.alternatives.push(copilotChatAlternative);
     if (has(answers, 'job', 'knowledge')) {
       r.reasons.push('Questions and guidance: answer policy or process questions using the approved organizational knowledge sources, and confirm access to that content.');
     }
@@ -24,12 +25,14 @@ export function recommend(input: Answers): Recommendation {
       r.id = 'cowork';
       r.title = 'Cowork';
       r.authoringExperience = coworkAuthoring;
-      r.documentation = [documentation.cowork, documentation.coworkDevelopment, documentation.coworkAdministration, documentation.coworkLicensing];
+      r.documentation = [documentation.cowork, documentation.coworkDevelopment, documentation.pluginRegistry, documentation.coworkAdministration, documentation.coworkLicensing];
       r.considerations = [
         'The employee directs the task and sequence of work. Use an organization-designed agent when prescribed steps and controls are required.',
         'Review outputs and completed actions before relying on them.',
         'Confirm support for each capability and publishing route. Connected services may need separate sign-in or consent; assign owners for shared instructions, connections and updates.',
         "Govern scheduled and event-driven tasks, which run with their creator's permissions.",
+        'Cowork uses usage-based Copilot Credits with identity-based spending policies for users and groups. Confirm billing, limits, and alerts before use.',
+        itSupportNote,
       ];
       r.extensibilityOptions = [
         { id: 'packages', name: 'Custom plugin packages', description: 'Use Work IQ Dev Tools (preview) when a developer-managed package is required. The solution team owns any custom service code and its lifecycle.', documentation: [documentation.coworkDevelopment, documentation.wiqd] },
@@ -59,7 +62,7 @@ export function recommend(input: Answers): Recommendation {
         r.excluded.push('Work IQ Dev Tools (preview) authors supported agent/plugin packages; the tooling alone does not supply the Cowork execution experience.');
       } else {
         r.options = [{
-          title: 'Microsoft 365 Copilot declarative agent: pro-code authoring',
+          title: `${experienceTitles.copilot}: pro-code authoring`,
           description: 'Build a task-specific assistant that users invoke in Microsoft 365 Copilot, with reusable instructions, curated knowledge and custom actions.',
           terminology: declarativeAgentTerminology,
           authoringExperience: 'Work IQ Dev Tools (preview)',
@@ -79,25 +82,40 @@ export function recommend(input: Answers): Recommendation {
         }];
       }
     } else {
-      r.id = 'builder';
-      r.title = experienceTitles.copilot;
-      r.authoringExperience = 'Agent Builder';
-      r.extendedBy.push({ name: 'Knowledge sources and optional skills', implementation: 'configuration' });
-      r.documentation = [documentation.builder, documentation.declarativeAgents, documentation.plugins, documentation.pluginRegistry, documentation.copilotAdministration, documentation.builderLicensing];
+      r.id = 'chat';
+      r.title = copilotChatGuidance.title;
+      r.authoringExperience = 'Copilot Chat with approved connectors and plugins';
+      r.extendedBy.push({ name: 'Approved knowledge, connectors and plugins', implementation: 'configuration' });
+      r.documentation = [documentation.chat, documentation.plugins, documentation.pluginRegistry, documentation.copilotAdministration, documentation.copilotLicensing];
       r.terminology = declarativeAgentTerminology;
       r.considerations = [
-        'The employee still directs the wider process; configuring an agent does not define an end-to-end business process.',
-        'Agent Builder has more limited integrations, lifecycle management and telemetry than pro-code or Copilot Studio routes. It does not author custom external-service actions.',
-        'Confirm host, sharing and data-access support. Plugin availability does not grant access to knowledge or connected services.',
+        'The employee directs the task. Confirm that approved knowledge and plugins support the required work.',
+        'Confirm access, permissions and availability for each connector or plugin. Installing a plugin does not grant access to its connected services.',
+        'Review responses against the approved sources before relying on them.',
+        itSupportNote,
       ];
       r.extensibilityOptions = [
-        { id: 'packages', name: 'Developer-managed agent or plugin packages', description: 'Use Work IQ Dev Tools (preview) for supported developer-authored packages, custom service integrations, and source-controlled releases. Agent Builder does not author custom external-service actions; native knowledge and supported skills remain part of building and configuring the agent.', documentation: [documentation.actions, documentation.wiqd] },
+        { id: 'packages', name: 'Custom plugin packages', description: 'Use Work IQ Dev Tools (preview) for developer-managed plugins and custom API or MCP services when approved plugins do not cover the task. Your team owns any custom service code and its lifecycle.', documentation: [documentation.actions, documentation.wiqd] },
       ];
-      r.introduction = 'Answer questions and provide guidance from approved knowledge.';
-      r.guidance = 'Create and configure this agent in Agent Builder.';
-      r.reasons.push('Employees need answers or guidance from approved content. You have not selected business-system actions or cross-app execution.');
-      r.alternatives.push('Use approved knowledge directly in Microsoft 365 Copilot Chat if the task does not need a separately configured assistant with its own instructions and sharing scope.');
-      r.alternatives.push('Use Work IQ Dev Tools (preview) instead of Agent Builder when you need developer-managed agent packages or custom service actions. Reusing an approved integration alone does not require developer authoring.');
+      r.introduction = copilotChatGuidance.description;
+      r.guidance = `Start with Copilot Chat. ${copilotChatGuidance.standalone}`;
+      r.options = [{
+        title: experienceTitles.copilot,
+        description: 'Use a standalone agent experience when you want a clearly defined task scope, reusable instructions, and selected knowledge sources. Create and configure it in Agent Builder.',
+        authoringExperience: 'Agent Builder',
+        extendedBy: [{ name: 'Knowledge sources and optional skills', implementation: 'configuration' }],
+        documentation: [documentation.builder, documentation.declarativeAgents, documentation.plugins, documentation.pluginRegistry, documentation.copilotAdministration, documentation.builderLicensing],
+        considerations: [
+          'The employee still directs the wider process; configuring an agent does not define an end-to-end business process.',
+          'Agent Builder has more limited integrations and lifecycle management than pro-code or Copilot Studio routes. It does not author custom external-service actions.',
+          'Confirm host, sharing and data-access support. Plugin availability does not grant access to knowledge or connected services.',
+          itSupportNote,
+        ],
+        extensibilityOptions: [
+          { id: 'packages', name: 'Developer-managed agent or plugin packages', description: 'Use Work IQ Dev Tools (preview) for supported developer-authored packages, custom service integrations, and source-controlled releases. Agent Builder does not author custom external-service actions; native knowledge and supported skills remain part of building and configuring the agent.', documentation: [documentation.actions, documentation.wiqd] },
+        ],
+      }];
+      r.reasons.push('Employees need answers or guidance from approved content. Start directly in Copilot Chat, or use a standalone agent for a clearly scoped experience. You have not selected business-system actions or complex cross-app execution.');
     }
     if (actions) r.excluded.push('Agent Builder does not author custom external-service actions. A knowledge-only Agent Builder solution does not meet the selected business-system action requirement.');
   } else {
@@ -105,13 +123,14 @@ export function recommend(input: Answers): Recommendation {
     r.id = 'microsoft';
     r.title = experienceTitles.microsoft;
     r.authoringExperience = microsoftAuthoring;
-    r.documentation = [documentation.microsoftHarness, documentation.studioAuthoring, documentation.studioPlugin, documentation.studioAdministration, documentation.microsoftLicensing];
+    r.documentation = [documentation.microsoftHarness, documentation.studioAuthoring, documentation.studioAuthoringMcp, documentation.studioCli, documentation.studioCodingAgents, documentation.studioAdministration, documentation.microsoftLicensing];
     if (has(answers, 'audience', 'customers-web')) r.authentication = 'Website or custom app authentication: anonymous access or Microsoft Entra ID.';
     if (has(answers, 'audience', 'employees-web')) r.authentication = 'Internal website or custom app authentication: Microsoft Entra ID.';
     r.extensibilityOptions = customExtensibility('microsoft');
     r.considerations = [
-      'Pilot consumption for your workload rather than assuming a fixed cost comparison with Standard.',
-      'Confirm the required publishing channels. The Microsoft Copilot harness does not support voice. Custom live-human handover requires a separate integration pattern.',
+      'Authoring, testing, evaluations, and runtime activity consume Copilot Credits and are not included in a Microsoft 365 Copilot user license.',
+      'Confirm funding and resource-based spending policies for your agents or environments before development. Pilot consumption rather than assuming a fixed cost comparison with Standard.',
+      'Confirm the required publishing channels. The Microsoft Copilot harness does not support voice. Live-agent handoff is not currently supported by this harness.',
     ];
     r.introduction = !complex
       ? 'The preferred approach for question answering and defined business actions.'
@@ -154,6 +173,7 @@ export function recommend(input: Answers): Recommendation {
         documentation: [documentation.standardHarness, documentation.studioAdministration, documentation.standardLicensing, documentation.upgrade],
         considerations: [
           'Standard uses a chat-model and topic-based architecture rather than the newer reasoning-loop architecture.',
+          'Billing starts after publication. Confirm licensing and resource-based spending policies for supported agents or environments.',
           'Preserve existing functionality and run automated evaluations when models or agent behavior change.',
         ],
       });

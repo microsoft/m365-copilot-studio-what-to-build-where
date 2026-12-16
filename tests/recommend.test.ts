@@ -23,7 +23,14 @@ test('all seven employee-job combinations preserve cumulative requirements and t
     assert.equal(flow.questions.length, 3);
     assert.equal(flow.missing.length, 0);
     assert.deepEqual(flow.answers.job, jobs);
-    assert.equal(result.id, mask === 1 ? 'builder' : 'cowork');
+    assert.equal(result.id, mask === 1 ? 'chat' : 'cowork');
+    const chatAlternatives = result.alternatives.filter(option => option.startsWith('Copilot Chat with connectors and plugins:'));
+    assert.equal(chatAlternatives.length, jobs.includes('actions') && !jobs.includes('complex') ? 1 : 0);
+    if (jobs.includes('actions') && !jobs.includes('complex')) {
+      assert.match(chatAlternatives[0], /approved knowledge and supported integrations directly in Chat/);
+      assert.match(chatAlternatives[0], /Standalone agents remain supported/);
+      assert.match(chatAlternatives[0], /clearly defined task scope and reusable instructions/);
+    }
     for (const [value, prefix] of [
       ['knowledge', 'Questions and guidance:'],
       ['actions', 'Business-system actions:'],
@@ -67,7 +74,9 @@ test('all enabled audiences and use-case types retain Microsoft Copilot harness 
       assert.equal(result.extendedBy[0].name, 'Knowledge sources, skills, MCP servers, tools and workflows');
       assert.equal(result.extendedBy[0].implementation, 'configuration');
       assert.ok(result.considerations.some(note => note.includes('does not support voice')));
-      assert.ok(result.extensibilityOptions?.some(option => option.documentationNote === 'Custom handover pattern coming soon.'));
+      assert.ok(result.considerations.some(note => note.includes('Live-agent handoff is not currently supported')));
+      assert.ok(result.considerations.some(note => note.includes('Authoring, testing, evaluations, and runtime activity consume Copilot Credits')));
+      assert.ok(result.considerations.some(note => note.includes('resource-based spending policies')));
       if (audience === 'customers-web') assert.match(result.authentication!, /anonymous access or Microsoft Entra ID/);
       else if (audience === 'employees-web') {
         assert.match(result.authentication!, /Microsoft Entra ID/);
@@ -108,16 +117,25 @@ test('changing audience or direction clears hidden answers and does not restore 
 
 test('configuration, required pro-code implementation and optional deeper extensibility remain distinct', () => {
   assert.deepEqual(questions.map(question => question.id), ['audience', 'direction', 'job', 'complexity']);
-  const builder = recommend(employee(['knowledge']));
+  const chat = recommend(employee(['knowledge']));
+  assert.match(chat.title, /Copilot Chat with connectors and plugins/);
+  assert.match(chat.guidance!, /Start with Copilot Chat/);
+  assert.match(chat.terminology!, /replacing the Agents page with Plugins/);
+  assert.match(chat.terminology!, /standalone agent experiences remain supported/);
+  assert.equal(chat.options.length, 1);
+  const builder = chat.options[0];
   assert.equal(builder.authoringExperience, 'Agent Builder');
-  assert.match(builder.guidance!, /Create and configure this agent in Agent Builder/);
-  assert.match(builder.terminology!, /replacing the Agents page with Plugins/);
-  assert.match(builder.terminology!, /Declarative agents remain the conversational component/);
+  assert.match(builder.description, /standalone agent experience/);
+  assert.match(builder.description, /clearly defined task scope, reusable instructions, and selected knowledge sources/);
+  const supportNote = chat.considerations.find(note => note.startsWith('Diagnostic telemetry'));
+  assert.ok(supportNote);
+  assert.ok(builder.considerations.includes(supportNote));
   assert.ok(builder.considerations.some(note => note.includes('does not author custom external-service actions')));
   const cowork = recommend(employee(['actions']));
+  assert.ok(cowork.considerations.includes(supportNote));
   assert.equal(cowork.extendedBy[0].developerCondition, 'unsupported-operation');
   assert.equal(cowork.options[0].extendedBy[0].implementation, 'developer');
-  for (const result of [builder, cowork, recommend(process('routine'))]) {
+  for (const result of [chat, cowork, recommend(process('routine'))]) {
     for (const approach of [result, ...result.options]) {
       assert.ok(approach.considerations.length >= 2);
       assert.equal(approach.documentation.filter(link => /licensing/i.test(link.label)).length, 1);
@@ -125,13 +143,17 @@ test('configuration, required pro-code implementation and optional deeper extens
   }
 });
 
-test('SDK guidance does not select a runtime, imply native voice, or apply a handover roadmap to Standard', () => {
+test('SDK guidance distinguishes documented Standard integration routes without implying Microsoft harness handoff support', () => {
   const result = recommend(process('routine', 'customers-web'));
   const sdk = result.extensibilityOptions!.find(option => option.id === 'sdk')!;
   const standardSdk = result.options[0].extensibilityOptions!.find(option => option.id === 'sdk')!;
-  assert.match(sdk.description, /custom orchestration using your own model/);
+  assert.match(sdk.description, /orchestration using your own model/);
+  assert.doesNotMatch(sdk.description, /handover|handoff/);
+  assert.equal(sdk.documentationNote, undefined);
   assert.match(sdk.considerations![0], /built-in publishing options/);
   assert.equal(standardSdk.documentationNote, undefined);
+  assert.ok(standardSdk.documentation.some(link => link.url === documentation.sdkIntegration.url));
+  assert.ok(sdk.documentation.some(link => link.url === documentation.extensibilityGuidance.url));
   assert.ok(result.extensibilityOptions!.some(option => option.id === 'agents'));
   assert.ok(result.documentation.some(link => link.url === documentation.microsoftLicensing.url));
   assert.ok(result.options[0].documentation.some(link => link.url === documentation.standardLicensing.url));

@@ -14,7 +14,7 @@ export function feedbackUrl(request: FeedbackRequest = { kind: 'general' }): str
   if (request.kind === 'general') return url.href;
 
   const flow = getFlow(request.answers);
-  const context = ['Agent platform guidance (Draft)', '', 'Current selected requirements:'];
+  const context = ['Agent platform guidance', '', 'Current selected requirements:'];
   if (!flow.summary.length) context.push('No answers recorded.');
   for (const answer of flow.summary) context.push(`- ${answer.label}: ${answer.value}`);
 
