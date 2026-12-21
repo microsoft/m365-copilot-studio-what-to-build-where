@@ -103,8 +103,12 @@ app session with a local Git repository.
 - Pin unifont to 0.7.4 (within Astro's supported range): 0.7.5 pulls undici 8,
   which requires Node 22.19+, beyond the local Node 22.17 runtime. Revisit this
   override when the supported Node baseline is raised.
-- Answers are in memory only. Fonts and application assets are local to the site;
-  no analytics, storage of answers, or external API calls are part of this app.
+- Assessment state is in memory only. Fonts and application assets are local.
+  Production builds load Microsoft Clarity project zwg4y7mzdk for usage analytics
+  and session recordings, with predefined wizard answer IDs in custom events.
+  No consent is granted by the app; Clarity's regional consent behavior and
+  project settings govern cookies.
+  Browser tests intercept Clarity requests to avoid sending automated journeys.
 - Feedback uses two GitHub issue templates: `general-feedback.yml` for general
   feedback without step/context questions, and `feedback.yml` for step/result
   feedback with prefilled question heading and selected answers. No category

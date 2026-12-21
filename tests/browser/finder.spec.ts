@@ -8,6 +8,11 @@ const process = (complexity: string, audience = 'employees-m365'): Journey => ({
 
 test.use({ colorScheme: 'light', contextOptions: { reducedMotion: 'reduce' } });
 
+test.beforeEach(async ({ page }) => {
+  await page.route(/https:\/\/(?:[^/]+\.)?clarity\.ms\//, route =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }));
+});
+
 async function answer(page: Page, question: string, values: string[]) {
   await expect(page.locator('#guide-form')).toHaveAttribute('data-question', question);
   await expect(page.locator('details:not(.help)')).toHaveCount(0);
@@ -63,6 +68,74 @@ async function backTo(page: Page, question: string) {
   }
   throw new Error(`Back did not reach ${question}`);
 }
+
+test('Clarity queues wizard journeys without granting cookie consent', async ({ page }) => {
+  const tags: string[] = [];
+  page.on('request', request => {
+    if (request.url().startsWith('https://www.clarity.ms/tag/')) tags.push(request.url());
+  });
+  const calls = () => page.evaluate(() => (window.clarity?.q ?? []).map(args => Array.from(args)));
+  await page.goto('');
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
+  await expect.poll(() => tags).toEqual(['https://www.clarity.ms/tag/zwg4y7mzdk']);
+  await expect(page.locator('script[src="https://www.clarity.ms/tag/zwg4y7mzdk"]')).toHaveAttribute('async', '');
+  await expect(page.locator('.analytics-notice')).toHaveCount(0);
+  await page.locator('#continue').click();
+  await page.locator('input[value="employees-m365"]').check();
+  expect(await calls()).toEqual([
+    ['event', 'wizard_step_audience'],
+    ['event', 'wizard_validation_audience'],
+  ]);
+  await answer(page, 'audience', ['employees-m365']);
+  await answer(page, 'direction', ['employee']);
+  await answer(page, 'job', ['knowledge', 'actions']);
+  await expect(page.locator('h1')).toHaveAttribute('data-solution', 'cowork');
+  await backTo(page, 'job');
+  await page.goBack();
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'direction');
+  await page.goForward();
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'job');
+  await page.locator('[data-reset]').click();
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
+  expect(await calls()).toEqual([
+    ['event', 'wizard_step_audience'],
+    ['event', 'wizard_validation_audience'],
+    ['event', 'wizard_answer_audience_employees-m365'],
+    ['event', 'wizard_step_direction'],
+    ['event', 'wizard_answer_direction_employee'],
+    ['event', 'wizard_step_job'],
+    ['event', 'wizard_answer_job_actions_knowledge'],
+    ['event', 'wizard_result_cowork'],
+    ['event', 'wizard_back'],
+    ['event', 'wizard_step_job'],
+    ['event', 'wizard_step_direction'],
+    ['event', 'wizard_step_job'],
+    ['event', 'wizard_reset'],
+    ['event', 'wizard_step_audience'],
+  ]);
+  expect(await page.context().cookies()).toEqual([]);
+});
+
+test('wizard remains usable when Clarity is blocked or absent', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('https://www.clarity.ms/tag/**', route => route.abort('blockedbyclient'));
+  await journey(page, process('routine', 'customers-web'), 'microsoft');
+  expect(await page.evaluate(() => (window.clarity?.q ?? []).map(args => Array.from(args)))).toEqual([
+    ['event', 'wizard_step_audience'],
+    ['event', 'wizard_answer_audience_customers-web'],
+    ['event', 'wizard_step_complexity'],
+    ['event', 'wizard_answer_complexity_routine'],
+    ['event', 'wizard_result_microsoft'],
+  ]);
+  await page.evaluate(() => { delete window.clarity; });
+  await backTo(page, 'complexity');
+  await answer(page, 'complexity', ['complex']);
+  await expect(page.locator('h1')).toHaveAttribute('data-solution', 'microsoft');
+  await page.locator('[data-reset]').click();
+  await expect(page.locator('#guide-form')).toHaveAttribute('data-question', 'audience');
+  expect(errors).toEqual([]);
+});
 
 test('opening choices, validation, disabled voice and progress remain explicit', async ({ page }) => {
   await page.goto('');
@@ -351,7 +424,8 @@ test('project-base assets, internal links, and legacy comparison redirect resolv
   await page.goto('');
   const expected = new URL(baseURL!).pathname;
   const assets = await page.locator('link[rel="stylesheet"], script[src], link[rel="icon"]').evaluateAll(nodes =>
-    nodes.map(node => node.getAttribute('href') ?? node.getAttribute('src') ?? ''));
+    nodes.map(node => node.getAttribute('href') ?? node.getAttribute('src') ?? '')
+      .filter(asset => new URL(asset, location.href).origin === location.origin));
   for (const asset of assets) expect(new URL(asset, baseURL!).pathname.startsWith(expected)).toBe(true);
   await expect(page.getByRole('link', { name: 'Scope', exact: true })).toHaveCount(0);
   await page.goto('#scope');
