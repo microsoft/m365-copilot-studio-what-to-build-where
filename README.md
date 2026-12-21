@@ -20,8 +20,9 @@ npm run dev
 ```
 
 Open `http://localhost:4321/`. Answers remain in tab memory and reset on refresh.
-There are no accounts, analytics, external API calls, automatic answer
-submissions, or remote font requests. Microsoft Learn-inspired styling uses
+There are no accounts or remote font requests. Production builds load Microsoft
+Clarity for usage analytics and session recordings, including wizard interactions
+and submitted choice IDs. Microsoft Learn-inspired styling uses
 system fonts, neutral surfaces, blue links, and locally bundled application assets.
 Without JavaScript, the landing page links to official documentation.
 
@@ -155,6 +156,7 @@ new dependency, or category dropdown is required.
 - `src/lib/flow.ts`: earlier-answer normalization and visible question flow.
 - `src/lib/recommend.ts`: deterministic outcomes and conditional alternatives.
 - `src/lib/feedback.ts`: contextual/general GitHub issue-form URLs.
+- `src/lib/analytics.ts`: typed Clarity wizard events.
 - `src/scripts/finder.ts`: rendering, in-memory state, focus, history, and theme.
 - `src/lib/url.ts`: deployment-base-aware internal URLs.
 - `tests/`: pure routing/feedback tests and production browser journeys.
@@ -174,7 +176,47 @@ BASE_PATH=/m365-copilot-studio-what-to-build-where/ npm run test:e2e
 Browser tests build the real Astro app and start/stop its preview server on port
 4327. They cover all seven employee-job combinations, six audience/use-case
 combinations, disabled voice, navigation and clearing, feedback privacy, themes,
-responsive comparisons, legacy URLs, and no-JavaScript documentation.
+responsive comparisons, legacy URLs, no-JavaScript documentation, and Clarity
+journey events with its network requests intercepted.
+
+## Clarity analytics
+
+Production builds (including `npm run preview`) load the asynchronous Clarity tag
+for project `zwg4y7mzdk`. `npm run dev` does not load it. The assessment continues
+to work if Clarity is blocked or unavailable. Browser tests intercept Clarity
+requests so automated journeys are not sent to the project.
+
+No consent banner or consent-grant call is added. Clarity's regional consent
+behavior applies: without consent in the EEA, UK, and Switzerland, collection is
+cookieless. Cookies may be used in other regions, depending on project settings.
+To require consent before cookies in all regions, turn off the default cookie
+setting in Clarity **Settings > Setup**. This repository does not change remote
+project settings. See [Consent Mode](https://learn.microsoft.com/en-us/clarity/setup-and-installation/consent-mode).
+
+Use the following custom events in Clarity's Smart events and filters to analyze
+the in-page wizard:
+
+| Event | Meaning |
+| --- | --- |
+| `wizard_step_<question>` | A question is shown, including revisits through browser navigation. |
+| `wizard_answer_<question>_<choices>` | Continue succeeds; choice IDs are sorted and joined with underscores. |
+| `wizard_validation_<question>` | Continue is attempted without an answer. |
+| `wizard_result_<solution>` | A recommendation is displayed. |
+| `wizard_back` | The wizard Back control is used. |
+| `wizard_reset` | Answers are reset. |
+
+Question IDs are `audience`, `direction`, `job`, and `complexity`; solution IDs
+are `chat`, `cowork`, `microsoft`, and `review`. For example,
+`wizard_answer_job_actions_knowledge` represents those two jobs submitted
+together. Events use predefined IDs, not free text, identity values, or feedback
+URL parameters. No custom visitor or session identifiers are sent by the app.
+Clarity also collects its standard interaction and session-recording data.
+
+Analyze wizard steps through custom events rather than treating hash changes as
+separate pageviews. Cookieless visits have limited cross-page/session continuity,
+returning-user reporting, and funnel accuracy; they cannot establish a visitor's
+journey across reloads or separate visits. See
+[reporting without cookie consent](https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-without-cookie-consent).
 
 ## GitHub Pages
 

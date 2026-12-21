@@ -3,6 +3,7 @@ import { getFlow } from '../lib/flow';
 import { recommend } from '../lib/recommend';
 import { feedbackUrl } from '../lib/feedback';
 import { withBase } from '../lib/url';
+import { trackWizardEvent, type WizardEvent } from '../lib/analytics';
 function required<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error(`Missing preview element: ${selector}`);
@@ -21,6 +22,7 @@ const recommendation = () => recommend(answers);
 let answers: Answers = {};
 
 let returnRoute = 'guide/audience';
+let lastTrackedView = '';
 
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 
@@ -61,6 +63,7 @@ function go(target: string, replace = false): void {
 }
 
 function backTo(target: string): void {
+  trackWizardEvent('wizard_back');
   const index = navigationEntries.lastIndexOf(target, navigationIndex - 1);
   if (navigationIndex > 0 && index >= 0) history.go(index - navigationIndex);
   else go(target, true);
@@ -236,6 +239,7 @@ function updateContextualFeedback(): void {
 function render(): void {
   normalize();
   const current = route();
+  let viewEvent: WizardEvent;
   main.classList.toggle('results-view', current === 'recommendation' && complete());
   if (current.startsWith('guide/')) {
     const q = flow().find(item => `guide/${item.id}` === current);
@@ -245,6 +249,7 @@ function render(): void {
     main.innerHTML = questionView(q);
     returnRoute = current;
     document.title = `${q.title} | Agent platform guidance`;
+    viewEvent = `wizard_step_${q.id}`;
   } else if (current === 'prerequisites') {
     go(complete() ? 'recommendation' : `guide/${missing()?.id ?? 'audience'}`, true);
     return;
@@ -253,6 +258,7 @@ function render(): void {
     main.innerHTML = resultView();
     returnRoute = 'recommendation';
     document.title = 'Suggested approach | Agent platform guidance';
+    viewEvent = `wizard_result_${recommendation().id}`;
   } else if (current === 'compare') {
     go(complete() ? 'recommendation' : `guide/${missing()?.id ?? 'audience'}`, true);
     return;
@@ -266,6 +272,10 @@ function render(): void {
   }
   required<HTMLElement>('[data-focus]').focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (lastTrackedView !== current) {
+    trackWizardEvent(viewEvent);
+    lastTrackedView = current;
+  }
 }
 
 document.addEventListener('change', event => {
@@ -293,7 +303,9 @@ document.addEventListener('submit', event => {
   event.preventDefault();
   const q = questions.find(item => item.id === form.dataset.question);
   if (!q) throw new Error('Unknown question submitted.');
-  if (!answers[q.id]?.length) {
+  const selected = answers[q.id];
+  if (!selected?.length) {
+    trackWizardEvent(`wizard_validation_${q.id}`);
     required<HTMLElement>('#question-error').hidden = false;
     form.classList.add('has-error');
     form.querySelector('fieldset')?.setAttribute('aria-describedby', 'question-hint question-error');
@@ -302,13 +314,16 @@ document.addEventListener('submit', event => {
   }
   const steps = flow();
   const next = steps[steps.findIndex(item => item.id === q.id) + 1];
+  trackWizardEvent(`wizard_answer_${q.id}_${[...selected].sort().join('_')}`);
   go(next ? `guide/${next.id}` : 'recommendation');
 });
 
 document.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
   if (event.target.closest('[data-reset]')) {
+    trackWizardEvent('wizard_reset');
     answers = {}; returnRoute = 'guide/audience';
+    lastTrackedView = '';
     go('guide/audience', true);
     return;
   }
